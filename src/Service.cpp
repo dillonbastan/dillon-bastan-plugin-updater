@@ -386,7 +386,9 @@ void Service::cleanup()
 	for (const auto& file : files)
 	{
 		if (total <= storageLimit) break;
-		bool active = false;
+		bool active = file.getFileName().endsWith(".part") &&
+		              file.getLastModificationTime().toMilliseconds() >=
+		                  juce::Time::currentTimeMillis() - 60ll * 60ll * 1000ll;
 		for (const auto& job : m_state.jobs())
 			if (juce::File(job.installer) == file && job.state >= 3 && job.state <= 4) active = true;
 		if (!active && !file.isDirectory())
