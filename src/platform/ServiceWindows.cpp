@@ -88,16 +88,13 @@ juce::Result run(const juce::File& installer)
 	startup.cb = sizeof(startup);
 	PROCESS_INFORMATION process{};
 	if (!::CreateProcessW(installer.getFullPathName().toWideCharPointer(), mutableCommand.data(),
-	                      nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
-	                      &process))
+	                      nullptr, nullptr, FALSE,
+	                      CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB | CREATE_UNICODE_ENVIRONMENT,
+	                      nullptr, nullptr, &startup, &process))
 		return juce::Result::fail("Could not start the Windows installer.");
 	::CloseHandle(process.hThread);
-	::WaitForSingleObject(process.hProcess, INFINITE);
-	DWORD code = 1;
-	::GetExitCodeProcess(process.hProcess, &code);
 	::CloseHandle(process.hProcess);
-	return code == 0 ? juce::Result::ok()
-	                 : juce::Result::fail("The Windows installer failed.");
+	return juce::Result::ok();
 }
 
 void setServiceState(DWORD state, DWORD error = NO_ERROR)
@@ -210,6 +207,11 @@ juce::Result verifyPlatformInstaller(const juce::File& installer, const Product&
 juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 {
 	return run(installer);
+}
+
+bool platformInstallIsAsynchronous() noexcept
+{
+	return true;
 }
 
 int runService()

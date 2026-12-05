@@ -13,10 +13,10 @@ int main(int argc, const char* argv[])
 		NSError* error = nil;
 		if ([command isEqualToString:@"register"])
 		{
-			if (service.status == SMAppServiceStatusEnabled ||
-			    service.status == SMAppServiceStatusRequiresApproval)
-				return 0;
-			return [service registerAndReturnError:&error] ? 0 : 1;
+			if (service.status == SMAppServiceStatusEnabled) return 0;
+			if (service.status == SMAppServiceStatusRequiresApproval) return 3;
+			if (![service registerAndReturnError:&error]) return 1;
+			return service.status == SMAppServiceStatusRequiresApproval ? 3 : 0;
 		}
 		if ([command isEqualToString:@"refresh"])
 		{
@@ -34,7 +34,8 @@ int main(int argc, const char* argv[])
 				    unregisterError != nil)
 					return 1;
 			}
-			return [service registerAndReturnError:&error] ? 0 : 1;
+			if (![service registerAndReturnError:&error]) return 1;
+			return service.status == SMAppServiceStatusRequiresApproval ? 3 : 0;
 		}
 		if ([command isEqualToString:@"unregister"])
 		{

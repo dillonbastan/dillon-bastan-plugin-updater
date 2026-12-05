@@ -96,6 +96,11 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 	return juce::Result::ok();
 }
 
+bool platformInstallIsAsynchronous() noexcept
+{
+	return false;
+}
+
 int runService()
 {
 	std::signal(SIGINT, signalHandler);

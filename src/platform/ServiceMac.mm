@@ -70,6 +70,11 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 	return run({"/usr/sbin/installer", "-pkg", installer.getFullPathName(), "-target", "/"});
 }
 
+bool platformInstallIsAsynchronous() noexcept
+{
+	return false;
+}
+
 int runService()
 {
 	service();

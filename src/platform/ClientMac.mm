@@ -47,9 +47,10 @@ bool enableService()
 		if (!registrar.existsAsFile()) return false;
 		juce::ChildProcess process;
 		if (!process.start({registrar.getFullPathName(), "register"})) return false;
-		process.waitForProcessToFinish(5000);
-		[SMAppService openSystemSettingsLoginItems];
-		return true;
+		if (!process.waitForProcessToFinish(5000)) return false;
+		const int result = process.getExitCode();
+		if (result == 3) [SMAppService openSystemSettingsLoginItems];
+		return result == 0 || result == 3;
 	}
 }
 }  // namespace DillonBastanUpdater

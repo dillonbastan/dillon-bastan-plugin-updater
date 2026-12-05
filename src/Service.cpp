@@ -247,6 +247,7 @@ void Service::installReadyJobs()
 		const auto installed = installPlatformPackage(job.installer, job);
 		if (installed.wasOk())
 		{
+			if (platformInstallIsAsynchronous()) continue;
 			jobState->state = 5;
 			jobState->message.clear();
 			jobState->updated = juce::Time::currentTimeMillis();

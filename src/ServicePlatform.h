@@ -16,5 +16,6 @@ struct ProcessIdentity
 bool processAlive(const ProcessIdentity& process);
 juce::Result verifyPlatformInstaller(const juce::File& installer, const Product& product);
 juce::Result installPlatformPackage(const juce::File& installer, const Job& job);
+bool platformInstallIsAsynchronous() noexcept;
 int runService();
 }  // namespace DillonBastanUpdater
