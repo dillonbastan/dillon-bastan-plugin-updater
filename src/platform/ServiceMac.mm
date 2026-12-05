@@ -19,7 +19,7 @@ uint64_t processToken(pid_t process)
 juce::Result run(const juce::StringArray& arguments)
 {
 	juce::ChildProcess process;
-	if (!process.start(arguments)) return juce::Result::fail("Could not start the installer.");
+	if (!process.start(arguments, 0)) return juce::Result::fail("Could not start the installer.");
 	return juce::Result::ok();
 }
 

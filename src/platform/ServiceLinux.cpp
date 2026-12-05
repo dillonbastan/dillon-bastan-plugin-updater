@@ -96,7 +96,7 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 	if (!script.existsAsFile()) return juce::Result::fail("Invalid Linux update.");
 	juce::ChildProcess install;
 	const auto mode = ::geteuid() == 0 ? "system-root" : "user";
-	if (!install.start({"/bin/bash", script.getFullPathName(), mode}))
+	if (!install.start({"/bin/bash", script.getFullPathName(), mode}, 0))
 		return juce::Result::fail("Could not start the Linux installer.");
 	return juce::Result::ok();
 }
