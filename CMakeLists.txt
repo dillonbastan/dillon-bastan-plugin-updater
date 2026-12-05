@@ -85,7 +85,7 @@ if(APPLE)
 	set_target_properties(DillonBastanUpdater PROPERTIES
 		OUTPUT_NAME "Dillon Bastan Updater"
 		MACOSX_BUNDLE_BUNDLE_NAME "Dillon Bastan Updater"
-		MACOSX_BUNDLE_GUI_IDENTIFIER "com.dillonbastan.plugin-updater"
+		MACOSX_BUNDLE_GUI_IDENTIFIER "com.dillonbastan.plugin-updater.registrar"
 		MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/macOS/Info.plist.in"
 	)
 	add_dependencies(DillonBastanUpdater DillonBastanUpdaterService)
