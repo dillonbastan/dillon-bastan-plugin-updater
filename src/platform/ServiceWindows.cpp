@@ -6,6 +6,10 @@
 #include <wincrypt.h>
 #include <wintrust.h>
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 namespace DillonBastanUpdater
 {
 namespace
@@ -87,10 +91,17 @@ juce::Result run(const juce::File& installer)
 	STARTUPINFOW startup{};
 	startup.cb = sizeof(startup);
 	PROCESS_INFORMATION process{};
-	if (!::CreateProcessW(installer.getFullPathName().toWideCharPointer(), mutableCommand.data(),
-	                      nullptr, nullptr, FALSE,
-	                      CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB | CREATE_UNICODE_ENVIRONMENT,
-	                      nullptr, nullptr, &startup, &process))
+	auto start = [&](DWORD flags)
+	{
+		process = {};
+		std::copy(command.begin(), command.end(), mutableCommand.begin());
+		mutableCommand.back() = L'\0';
+		return ::CreateProcessW(installer.getFullPathName().toWideCharPointer(),
+		                        mutableCommand.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr,
+		                        &startup, &process) != FALSE;
+	};
+	if (!start(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB | CREATE_UNICODE_ENVIRONMENT) &&
+	    !start(CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT))
 		return juce::Result::fail("Could not start the Windows installer.");
 	::CloseHandle(process.hThread);
 	::CloseHandle(process.hProcess);

@@ -2,8 +2,11 @@
 
 #include "Paths.h"
 
+#include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <fstream>
+#include <sstream>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -27,7 +30,13 @@ uint64_t tokenForProcess(pid_t process)
 	for (int field = 3; field <= 22; ++field)
 	{
 		if (!(fields >> value)) return 0;
-		if (field == 22) return (uint64_t)std::stoull(value);
+		if (field == 22)
+		{
+			char* end = nullptr;
+			errno = 0;
+			const auto token = std::strtoull(value.c_str(), &end, 10);
+			return errno == 0 && end != value.c_str() && *end == '\0' ? token : 0;
+		}
 	}
 	return 0;
 }

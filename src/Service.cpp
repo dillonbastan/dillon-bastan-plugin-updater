@@ -4,6 +4,8 @@
 #include "Paths.h"
 #include "Products.h"
 
+#include <algorithm>
+
 namespace DillonBastanUpdater
 {
 namespace
