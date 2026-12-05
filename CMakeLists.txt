@@ -67,6 +67,10 @@ add_executable(DillonBastanUpdaterService
 
 target_include_directories(DillonBastanUpdaterService PRIVATE include src)
 target_compile_features(DillonBastanUpdaterService PRIVATE cxx_std_17)
+target_compile_definitions(DillonBastanUpdaterService PRIVATE
+	JUCE_USE_CURL=0
+	JUCE_WEB_BROWSER=0
+)
 target_link_libraries(DillonBastanUpdaterService PRIVATE DillonBastanUpdaterCommon)
 
 if(APPLE)

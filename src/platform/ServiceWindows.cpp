@@ -1,8 +1,8 @@
 #include "Service.h"
 
+#include <windows.h>
 #include <sddl.h>
 #include <softpub.h>
-#include <windows.h>
 #include <wincrypt.h>
 #include <wintrust.h>
 
