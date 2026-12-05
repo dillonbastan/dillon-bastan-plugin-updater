@@ -212,6 +212,30 @@ void Service::installReadyJobs()
 	const auto now = juce::Time::currentTimeMillis();
 	for (const auto& stored : m_state.jobs())
 	{
+		if (stored.state == 4 && now - stored.updated >= 10 * 60 * 1000)
+		{
+			if (auto* job = m_state.find(stored.product))
+			{
+				const auto installed = serviceDataDirectory()
+				                           .getChildFile("products")
+				                           .getChildFile(stored.product + ".version")
+				                           .loadFileAsString()
+				                           .trim();
+				if (installed == stored.version)
+				{
+					job->state = 5;
+					job->message.clear();
+					m_state.setInstalledVersion(stored.product, stored.version);
+					juce::File(stored.installer).deleteFile();
+				}
+				else
+				{
+					job->state = 3;
+					job->updated = now;
+				}
+			}
+			continue;
+		}
 		if (stored.state != 3 || hasActiveHost(stored.product) ||
 		    now - stored.updated < quietPeriodMs)
 			continue;
@@ -273,24 +297,30 @@ bool Service::hasActiveHost(const juce::String& product) const
 void Service::cleanup()
 {
 	juce::Array<juce::File> files;
-	serviceStagingDirectory().findChildFiles(files, juce::File::findFiles, false);
+	serviceStagingDirectory().findChildFiles(files, juce::File::findFilesAndDirectories, false);
 	std::sort(files.begin(), files.end(),
 	          [](const auto& a, const auto& b)
 	          { return a.getLastModificationTime() < b.getLastModificationTime(); });
 	juce::int64 total = 0;
-	for (const auto& file : files) total += file.getSize();
+	for (const auto& file : files)
+		if (!file.isDirectory()) total += file.getSize();
 	for (const auto& file : files)
 	{
 		if (total <= storageLimit) break;
 		bool active = false;
 		for (const auto& job : m_state.jobs())
 			if (juce::File(job.installer) == file && job.state >= 3 && job.state <= 4) active = true;
-		if (!active)
+		if (!active && !file.isDirectory())
 		{
 			total -= file.getSize();
 			file.deleteFile();
 		}
 	}
+	const auto stale = juce::Time::currentTimeMillis() - 24ll * 60ll * 60ll * 1000ll;
+	for (const auto& file : files)
+		if (file.isDirectory() && file.getFileName().startsWith("extract-") &&
+		    file.getLastModificationTime().toMilliseconds() < stale)
+			file.deleteRecursively();
 }
 
 Service& service()

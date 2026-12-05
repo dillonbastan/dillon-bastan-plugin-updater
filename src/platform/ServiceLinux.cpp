@@ -76,7 +76,6 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 	                                                              juce::Uuid().toString());
 	if (extraction.createDirectory().failed())
 		return juce::Result::fail("Could not stage the Linux update.");
-	const juce::ScopeGuard remove{[&] { extraction.deleteRecursively(); }};
 	juce::ChildProcess tar;
 	if (!tar.start({"/bin/tar", "-xzf", installer.getFullPathName(), "-C",
 	                extraction.getFullPathName()}))
@@ -90,15 +89,12 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 	const auto mode = ::geteuid() == 0 ? "system-root" : "user";
 	if (!install.start({"/bin/bash", script.getFullPathName(), mode}))
 		return juce::Result::fail("Could not start the Linux installer.");
-	install.readAllProcessOutput();
-	if (!install.waitForProcessToFinish(-1) || install.getExitCode() != 0)
-		return juce::Result::fail("The Linux installer failed.");
 	return juce::Result::ok();
 }
 
 bool platformInstallIsAsynchronous() noexcept
 {
-	return false;
+	return true;
 }
 
 int runService()
