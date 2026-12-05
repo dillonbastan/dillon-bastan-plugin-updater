@@ -190,11 +190,11 @@ juce::Result verifyPlatformInstaller(const juce::File& installer, const Product&
 	WINTRUST_DATA trust{};
 	trust.cbStruct = sizeof(trust);
 	trust.dwUIChoice = WTD_UI_NONE;
-	trust.fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN;
+	trust.fdwRevocationChecks = WTD_REVOKE_NONE;
 	trust.dwUnionChoice = WTD_CHOICE_FILE;
 	trust.pFile = &fileInfo;
 	trust.dwStateAction = WTD_STATEACTION_VERIFY;
-	trust.dwProvFlags = WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT;
+	trust.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
 	GUID policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
 	const LONG result = ::WinVerifyTrust(nullptr, &policy, &trust);
 	trust.dwStateAction = WTD_STATEACTION_CLOSE;

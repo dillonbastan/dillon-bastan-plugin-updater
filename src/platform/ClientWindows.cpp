@@ -4,6 +4,24 @@
 
 namespace DillonBastanUpdater
 {
+namespace
+{
+bool transfer(HANDLE pipe, void* data, DWORD size, bool write)
+{
+	auto* bytes = static_cast<uint8_t*>(data);
+	while (size > 0)
+	{
+		DWORD count = 0;
+		const BOOL ok = write ? ::WriteFile(pipe, bytes, size, &count, nullptr)
+		                      : ::ReadFile(pipe, bytes, size, &count, nullptr);
+		if (!ok || count == 0) return false;
+		bytes += count;
+		size -= count;
+	}
+	return true;
+}
+}
+
 bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response)
 {
 	if (request.isEmpty() || request.getSize() > 512 * 1024) return false;
@@ -13,18 +31,16 @@ bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response)
 	                                  FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (pipe == INVALID_HANDLE_VALUE) return false;
 	const juce::ScopeGuard close{[pipe] { ::CloseHandle(pipe); }};
-	const uint32_t size = (uint32_t)request.getSize();
-	DWORD written = 0;
-	if (!::WriteFile(pipe, &size, sizeof(size), &written, nullptr) || written != sizeof(size) ||
-	    !::WriteFile(pipe, request.getData(), size, &written, nullptr) || written != size)
+	uint32_t size = (uint32_t)request.getSize();
+	if (!transfer(pipe, &size, sizeof(size), true) ||
+	    !transfer(pipe, const_cast<void*>(request.getData()), size, true))
 		return false;
 	uint32_t replySize = 0;
-	DWORD read = 0;
-	if (!::ReadFile(pipe, &replySize, sizeof(replySize), &read, nullptr) ||
-	    read != sizeof(replySize) || replySize == 0 || replySize > 512 * 1024)
+	if (!transfer(pipe, &replySize, sizeof(replySize), false) || replySize == 0 ||
+	    replySize > 512 * 1024)
 		return false;
 	response.setSize(replySize, false);
-	return ::ReadFile(pipe, response.getData(), replySize, &read, nullptr) && read == replySize;
+	return transfer(pipe, response.getData(), replySize, false);
 }
 
 bool enableService()
