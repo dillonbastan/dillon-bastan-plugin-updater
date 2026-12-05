@@ -89,12 +89,16 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 	const auto mode = ::geteuid() == 0 ? "system-root" : "user";
 	if (!install.start({"/bin/bash", script.getFullPathName(), mode}))
 		return juce::Result::fail("Could not start the Linux installer.");
+	install.readAllProcessOutput();
+	if (!install.waitForProcessToFinish(-1) || install.getExitCode() != 0)
+		return juce::Result::fail("The Linux installer failed.");
+	extraction.deleteRecursively();
 	return juce::Result::ok();
 }
 
 bool platformInstallIsAsynchronous() noexcept
 {
-	return true;
+	return false;
 }
 
 int runService()

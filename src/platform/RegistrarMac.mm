@@ -18,6 +18,11 @@ int main(int argc, const char* argv[])
 			if (![service registerAndReturnError:&error]) return 1;
 			return service.status == SMAppServiceStatusRequiresApproval ? 3 : 0;
 		}
+		if ([command isEqualToString:@"refresh-delayed"])
+		{
+			[NSThread sleepForTimeInterval:5.0];
+			command = @"refresh";
+		}
 		if ([command isEqualToString:@"refresh"])
 		{
 			if (service.status != SMAppServiceStatusNotRegistered)
