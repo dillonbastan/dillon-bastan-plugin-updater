@@ -89,17 +89,19 @@ if(APPLE)
 		MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/macOS/Info.plist.in"
 	)
 	add_dependencies(DillonBastanUpdater DillonBastanUpdaterService)
-	add_custom_command(TARGET DillonBastanUpdater POST_BUILD
-		COMMAND "${CMAKE_COMMAND}" -E make_directory
-			"$<TARGET_BUNDLE_DIR:DillonBastanUpdater>/Contents/Library/LaunchDaemons"
+	add_custom_command(TARGET DillonBastanUpdaterService POST_BUILD
 		COMMAND "${CMAKE_COMMAND}" -E make_directory
 			"$<TARGET_BUNDLE_DIR:DillonBastanUpdater>/Contents/Resources"
 		COMMAND "${CMAKE_COMMAND}" -E copy
-			"${CMAKE_CURRENT_SOURCE_DIR}/resources/macOS/com.dillonbastan.plugin-updater.plist"
-			"$<TARGET_BUNDLE_DIR:DillonBastanUpdater>/Contents/Library/LaunchDaemons/com.dillonbastan.plugin-updater.plist"
-		COMMAND "${CMAKE_COMMAND}" -E copy
 			"$<TARGET_FILE:DillonBastanUpdaterService>"
 			"$<TARGET_BUNDLE_DIR:DillonBastanUpdater>/Contents/Resources/DillonBastanUpdaterService"
+	)
+	add_custom_command(TARGET DillonBastanUpdater POST_BUILD
+		COMMAND "${CMAKE_COMMAND}" -E make_directory
+			"$<TARGET_BUNDLE_DIR:DillonBastanUpdater>/Contents/Library/LaunchDaemons"
+		COMMAND "${CMAKE_COMMAND}" -E copy
+			"${CMAKE_CURRENT_SOURCE_DIR}/resources/macOS/com.dillonbastan.plugin-updater.plist"
+			"$<TARGET_BUNDLE_DIR:DillonBastanUpdater>/Contents/Library/LaunchDaemons/com.dillonbastan.plugin-updater.plist"
 	)
 elseif(WIN32)
 	target_sources(DillonBastanUpdaterService PRIVATE src/platform/ServiceWindows.cpp)
