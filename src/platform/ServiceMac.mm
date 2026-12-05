@@ -20,9 +20,6 @@ juce::Result run(const juce::StringArray& arguments)
 {
 	juce::ChildProcess process;
 	if (!process.start(arguments)) return juce::Result::fail("Could not start the installer.");
-	process.readAllProcessOutput();
-	if (!process.waitForProcessToFinish(-1) || process.getExitCode() != 0)
-		return juce::Result::fail("The macOS installer failed.");
 	return juce::Result::ok();
 }
 
@@ -72,7 +69,7 @@ juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 
 bool platformInstallIsAsynchronous() noexcept
 {
-	return false;
+	return true;
 }
 
 int runService()

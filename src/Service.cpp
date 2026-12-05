@@ -105,15 +105,19 @@ juce::MemoryBlock Service::handle(const void* data, size_t size, ProcessIdentity
 
 void Service::run()
 {
+	int cleanupTicks = 0;
 	while (!threadShouldExit())
 	{
 		{
 			const juce::ScopedLock lock(m_lock);
-			removeDeadHosts();
-			installReadyJobs();
-			cleanup();
-			m_state.save();
+			if (removeDeadHosts()) m_state.save();
+			if (++cleanupTicks >= 120)
+			{
+				cleanup();
+				cleanupTicks = 0;
+			}
 		}
+		installReadyJobs();
 		wait(500);
 	}
 }
@@ -121,8 +125,7 @@ void Service::run()
 Response Service::registerHost(const Request& request, ProcessIdentity peer)
 {
 	const juce::ScopedLock lock(m_lock);
-	m_state.addHost({request.product, peer.process, peer.token});
-	m_state.save();
+	if (m_state.addHost({request.product, peer.process, peer.token})) m_state.save();
 	return {true, 0, {}, {}};
 }
 
@@ -139,28 +142,47 @@ Response Service::submit(const Request& request, ProcessIdentity peer)
 	if (const auto verified = verifyPlatformInstaller(job.installer, *product); verified.failed())
 		return {false, 0, {}, verified.getErrorMessage()};
 
-	const juce::ScopedLock lock(m_lock);
-	m_state.addHost({request.product, peer.process, peer.token});
-	if (const auto* existing = m_state.find(request.product);
-	    existing != nullptr && existing->version == job.manifest.version &&
-	    existing->sha256 == job.manifest.asset.sha256 && existing->state >= 3 &&
-	    existing->state <= 5)
-		return {true, existing->state, existing->version, existing->message};
-	auto installed = m_state.installedVersion(request.product);
-	if (installed.isEmpty())
-		installed = serviceDataDirectory()
-		                .getChildFile("products")
-		                .getChildFile(request.product + ".version")
-		                .loadFileAsString()
-		                .trim();
-	if (installed.isEmpty()) return {false, 0, {}, "The product is not registered."};
-	if (!isNewer(job.manifest.version, installed))
-		return {false, 0, {}, "The update is not newer than the installed version."};
+	{
+		const juce::ScopedLock lock(m_lock);
+		const bool added = m_state.addHost({request.product, peer.process, peer.token});
+		if (const auto* existing = m_state.find(request.product);
+		    existing != nullptr && existing->version == job.manifest.version &&
+		    existing->sha256 == job.manifest.asset.sha256 && existing->state >= 3 &&
+		    existing->state <= 5)
+		{
+			if (added) m_state.save();
+			return {true, existing->state, existing->version, existing->message};
+		}
+		auto installed = m_state.installedVersion(request.product);
+		const auto registered = serviceDataDirectory()
+		                            .getChildFile("products")
+		                            .getChildFile(request.product + ".version")
+		                            .loadFileAsString()
+		                            .trim();
+		const bool newerRegistration = installed.isEmpty() || isNewer(registered, installed);
+		if (newerRegistration && registered.isNotEmpty())
+		{
+			installed = registered;
+			m_state.setInstalledVersion(request.product, registered);
+		}
+		if (installed.isEmpty())
+		{
+			if (added) m_state.save();
+			return {false, 0, {}, "The product is not registered."};
+		}
+		if (!isNewer(job.manifest.version, installed))
+		{
+			if (added || newerRegistration) m_state.save();
+			return {false, 0, {}, "The update is not newer than the installed version."};
+		}
+		if (added || newerRegistration) m_state.save();
+	}
 
 	const auto destination = serviceStagingDirectory().getChildFile(
 	    request.product + "-" + job.manifest.version + extensionFor(job.manifest.asset));
-	const auto temporary = destination.getSiblingFile(destination.getFileName() + ".part");
-	temporary.deleteFile();
+	const auto temporary = destination.getSiblingFile(destination.getFileName() + "." +
+	                                                   juce::Uuid().toString() + ".part");
+	const juce::ScopeGuard removeTemporary{[&] { temporary.deleteFile(); }};
 	if (!job.installer.copyFileTo(temporary))
 		return {false, 0, {}, "Could not stage the update."};
 	if (const auto verified = verifyInstaller(temporary, job.manifest.asset); verified.failed())
@@ -173,17 +195,28 @@ Response Service::submit(const Request& request, ProcessIdentity peer)
 		temporary.deleteFile();
 		return {false, 0, {}, verified.getErrorMessage()};
 	}
-	destination.deleteFile();
-	if (!temporary.moveFileTo(destination))
 	{
-		temporary.deleteFile();
-		return {false, 0, {}, "Could not commit the staged update."};
-	}
+		const juce::ScopedLock lock(m_lock);
+		if (const auto* existing = m_state.find(request.product);
+		    existing != nullptr && existing->version == job.manifest.version &&
+		    existing->sha256 == job.manifest.asset.sha256 && existing->state >= 3 &&
+		    existing->state <= 5)
+		{
+			temporary.deleteFile();
+			return {true, existing->state, existing->version, existing->message};
+		}
+		destination.deleteFile();
+		if (!temporary.moveFileTo(destination))
+		{
+			temporary.deleteFile();
+			return {false, 0, {}, "Could not commit the staged update."};
+		}
 
-	const auto now = juce::Time::currentTimeMillis();
-	m_state.put({request.product, job.manifest.version, destination.getFullPathName(),
-	             job.manifest.asset.sha256, job.manifest.envelope, {}, 3, now});
-	m_state.save();
+		const auto now = juce::Time::currentTimeMillis();
+		m_state.put({request.product, job.manifest.version, destination.getFullPathName(),
+		             job.manifest.asset.sha256, job.manifest.envelope, {}, 3, now});
+		m_state.save();
+	}
 	return {true, 3, job.manifest.version, {}};
 }
 
@@ -195,7 +228,7 @@ Response Service::status(const Request& request)
 	return {true, 1, {}, {}};
 }
 
-void Service::removeDeadHosts()
+bool Service::removeDeadHosts()
 {
 	std::vector<HostStateData> dead;
 	for (const auto& host : m_state.hosts())
@@ -207,86 +240,130 @@ void Service::removeDeadHosts()
 			if (auto* job = m_state.find(host.product); job != nullptr && job->state == 3)
 				job->updated = juce::Time::currentTimeMillis();
 	}
+	return !dead.empty();
 }
 
 void Service::installReadyJobs()
 {
 	const auto now = juce::Time::currentTimeMillis();
-	for (const auto& stored : m_state.jobs())
+	JobStateData stored;
+	bool ready = false;
 	{
-		if (stored.state == 4 && now - stored.updated >= 10 * 60 * 1000)
+		const juce::ScopedLock lock(m_lock);
+		bool changed = false;
+		for (const auto& candidate : m_state.jobs())
 		{
-			if (auto* job = m_state.find(stored.product))
+			if (candidate.state == 4 && now - candidate.updated >= 5 * 60 * 1000)
 			{
-				const auto installed = serviceDataDirectory()
-				                           .getChildFile("products")
-				                           .getChildFile(stored.product + ".version")
-				                           .loadFileAsString()
-				                           .trim();
-				if (installed == stored.version)
+				if (auto* job = m_state.find(candidate.product))
 				{
-					job->state = 5;
-					job->message.clear();
-					m_state.setInstalledVersion(stored.product, stored.version);
-					juce::File(stored.installer).deleteFile();
+					const auto installed = serviceDataDirectory()
+					                           .getChildFile("products")
+					                           .getChildFile(candidate.product + ".version")
+					                           .loadFileAsString()
+					                           .trim();
+					if (installed == candidate.version)
+					{
+						job->state = 5;
+						job->message.clear();
+						m_state.setInstalledVersion(candidate.product, candidate.version);
+						juce::File(candidate.installer).deleteFile();
+					}
+					else
+					{
+						job->state = 3;
+						job->updated = now;
+					}
+					changed = true;
 				}
-				else
-				{
-					job->state = 3;
-					job->updated = now;
-				}
+				continue;
 			}
-			continue;
+			if (candidate.state != 3 || hasActiveHost(candidate.product) ||
+			    now - candidate.updated < quietPeriodMs)
+				continue;
+			if (auto* job = m_state.find(candidate.product))
+			{
+				job->state = 2;
+				job->updated = now;
+				stored = *job;
+				ready = true;
+				changed = true;
+			}
+			break;
 		}
-		if (stored.state != 3 || hasActiveHost(stored.product) ||
-		    now - stored.updated < quietPeriodMs)
-			continue;
-		auto* jobState = m_state.find(stored.product);
-		if (jobState == nullptr) continue;
-		const auto* product = findProduct(stored.product);
-		if (product == nullptr) continue;
-		Manifest manifest;
-		if (const auto verified = verifyManifest(stored.envelope, *product, manifest);
-		    verified.failed())
+		if (changed) m_state.save();
+	}
+	if (!ready) return;
+
+	auto fail = [&](const juce::String& message)
+	{
+		const juce::ScopedLock lock(m_lock);
+		if (auto* job = m_state.find(stored.product);
+		    job != nullptr && job->version == stored.version && job->state == 2)
 		{
-			jobState->state = 6;
-			jobState->message = verified.getErrorMessage();
-			continue;
+			job->state = 6;
+			job->message = message.substring(0, 512);
+			job->updated = juce::Time::currentTimeMillis();
+			m_state.save();
 		}
-		Job job{manifest, juce::File(stored.installer), {}};
-		if (const auto verified = verifyInstaller(job.installer, manifest.asset); verified.failed())
-		{
-			jobState->state = 6;
-			jobState->message = verified.getErrorMessage();
-			continue;
-		}
-		if (const auto verified = verifyPlatformInstaller(job.installer, *product);
-		    verified.failed())
-		{
-			jobState->state = 6;
-			jobState->message = verified.getErrorMessage();
-			continue;
-		}
-		jobState->state = 4;
-		jobState->updated = now;
+	};
+
+	const auto* product = findProduct(stored.product);
+	if (product == nullptr)
+	{
+		fail("Unknown product.");
+		return;
+	}
+	Manifest manifest;
+	if (const auto result = verifyManifest(stored.envelope, *product, manifest); result.failed())
+	{
+		fail(result.getErrorMessage());
+		return;
+	}
+	Job job{manifest, juce::File(stored.installer), {}};
+	if (const auto result = verifyInstaller(job.installer, manifest.asset); result.failed())
+	{
+		fail(result.getErrorMessage());
+		return;
+	}
+	if (const auto result = verifyPlatformInstaller(job.installer, *product); result.failed())
+	{
+		fail(result.getErrorMessage());
+		return;
+	}
+
+	const juce::ScopedLock lock(m_lock);
+	auto* jobState = m_state.find(stored.product);
+	if (jobState == nullptr || jobState->version != stored.version || jobState->state != 2) return;
+	if (hasActiveHost(stored.product))
+	{
+		jobState->state = 3;
+		jobState->updated = juce::Time::currentTimeMillis();
 		m_state.save();
-		const auto installed = installPlatformPackage(job.installer, job);
-		if (installed.wasOk())
+		return;
+	}
+	jobState->state = 4;
+	jobState->updated = juce::Time::currentTimeMillis();
+	m_state.save();
+	const auto installed = installPlatformPackage(job.installer, job);
+	if (installed.wasOk())
+	{
+		if (!platformInstallIsAsynchronous())
 		{
-			if (platformInstallIsAsynchronous()) continue;
 			jobState->state = 5;
 			jobState->message.clear();
 			jobState->updated = juce::Time::currentTimeMillis();
 			m_state.setInstalledVersion(jobState->product, jobState->version);
 			job.installer.deleteFile();
 		}
-		else
-		{
-			jobState->state = 6;
-			jobState->message = installed.getErrorMessage().substring(0, 512);
-			jobState->updated = juce::Time::currentTimeMillis();
-		}
 	}
+	else
+	{
+		jobState->state = 6;
+		jobState->message = installed.getErrorMessage().substring(0, 512);
+		jobState->updated = juce::Time::currentTimeMillis();
+	}
+	m_state.save();
 }
 
 bool Service::hasActiveHost(const juce::String& product) const

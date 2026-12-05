@@ -148,13 +148,14 @@ JobStateData& StateStore::put(JobStateData job)
 	return m_jobs.back();
 }
 
-void StateStore::addHost(HostStateData host)
+bool StateStore::addHost(HostStateData host)
 {
 	for (const auto& entry : m_hosts)
 		if (entry.product == host.product && entry.process == host.process &&
 		    entry.token == host.token)
-			return;
+			return false;
 	m_hosts.push_back(std::move(host));
+	return true;
 }
 
 void StateStore::removeHost(uint64_t process, uint64_t token)

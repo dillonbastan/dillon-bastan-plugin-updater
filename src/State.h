@@ -37,7 +37,7 @@ class StateStore
 	JobStateData* find(const juce::String& product);
 	const JobStateData* find(const juce::String& product) const;
 	JobStateData& put(JobStateData job);
-	void addHost(HostStateData host);
+	bool addHost(HostStateData host);
 	void removeHost(uint64_t process, uint64_t token);
 	void setInstalledVersion(const juce::String& product, const juce::String& version);
 	juce::String installedVersion(const juce::String& product) const;
