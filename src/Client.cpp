@@ -48,4 +48,9 @@ bool Client::isAvailable()
 {
 	return m_impl->send(Command::status).ok;
 }
+
+bool Client::requestEnable()
+{
+	return enableService();
+}
 }  // namespace DillonBastanUpdater

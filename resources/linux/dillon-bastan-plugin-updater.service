@@ -1,0 +1,16 @@
+[Unit]
+Description=Dillon Bastan Plugin Updater
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/dillon-bastan/DillonBastanUpdaterService
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dillon-bastan-plugin-updater /usr/local/lib/vst3 /usr/local/lib/lv2 /usr/local/bin
+
+[Install]
+WantedBy=multi-user.target

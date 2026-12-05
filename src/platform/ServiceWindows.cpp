@@ -115,6 +115,10 @@ void WINAPI control(DWORD code)
 	{
 		setServiceState(SERVICE_STOP_PENDING);
 		::SetEvent(stopEvent);
+		const HANDLE wake = ::CreateFileW(L"\\\\.\\pipe\\DillonBastanPluginUpdater",
+		                                  GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+		                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (wake != INVALID_HANDLE_VALUE) ::CloseHandle(wake);
 	}
 }
 

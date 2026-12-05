@@ -26,4 +26,17 @@ bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response)
 	response.setSize(replySize, false);
 	return ::ReadFile(pipe, response.getData(), replySize, &read, nullptr) && read == replySize;
 }
+
+bool enableService()
+{
+	const SC_HANDLE manager = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+	if (manager == nullptr) return false;
+	const juce::ScopeGuard closeManager{[manager] { ::CloseServiceHandle(manager); }};
+	const SC_HANDLE service =
+	    ::OpenServiceW(manager, L"DillonBastanPluginUpdater", SERVICE_START | SERVICE_QUERY_STATUS);
+	if (service == nullptr) return false;
+	const juce::ScopeGuard closeService{[service] { ::CloseServiceHandle(service); }};
+	if (::StartServiceW(service, 0, nullptr)) return true;
+	return ::GetLastError() == ERROR_SERVICE_ALREADY_RUNNING;
+}
 }  // namespace DillonBastanUpdater

@@ -52,4 +52,16 @@ bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response)
 	}
 	return false;
 }
+
+bool enableService()
+{
+	juce::ChildProcess process;
+	if (process.start({"/usr/bin/systemctl", "--user", "start",
+	                   "dillon-bastan-plugin-updater.service"}))
+	{
+		process.waitForProcessToFinish(5000);
+		if (process.getExitCode() == 0) return true;
+	}
+	return juce::File(socketPath(false)).exists();
+}
 }  // namespace DillonBastanUpdater

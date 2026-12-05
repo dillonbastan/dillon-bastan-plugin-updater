@@ -1,6 +1,7 @@
 #include "Transport.h"
 
 #import <Foundation/Foundation.h>
+#import <ServiceManagement/ServiceManagement.h>
 #include <xpc/xpc.h>
 
 namespace DillonBastanUpdater
@@ -33,6 +34,22 @@ bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response)
 		xpc_connection_cancel(connection);
 		xpc_release(connection);
 		return ok;
+	}
+}
+
+bool enableService()
+{
+	@autoreleasepool
+	{
+		const juce::File registrar(
+		    "/Library/Application Support/Dillon Bastan/Plugin Updater/"
+		    "Dillon Bastan Updater.app/Contents/MacOS/Dillon Bastan Updater");
+		if (!registrar.existsAsFile()) return false;
+		juce::ChildProcess process;
+		if (!process.start({registrar.getFullPathName(), "register"})) return false;
+		process.waitForProcessToFinish(5000);
+		[SMAppService openSystemSettingsLoginItems];
+		return true;
 	}
 }
 }  // namespace DillonBastanUpdater

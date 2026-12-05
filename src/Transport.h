@@ -5,4 +5,5 @@
 namespace DillonBastanUpdater
 {
 bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response);
+bool enableService();
 }  // namespace DillonBastanUpdater

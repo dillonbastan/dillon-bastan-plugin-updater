@@ -48,7 +48,10 @@ target_link_libraries(DillonBastanUpdaterClient PUBLIC DillonBastanUpdaterCommon
 
 if(APPLE)
 	target_sources(DillonBastanUpdaterClient PRIVATE src/platform/ClientMac.mm)
-	target_link_libraries(DillonBastanUpdaterClient PRIVATE "-framework Foundation")
+	target_link_libraries(DillonBastanUpdaterClient PRIVATE
+		"-framework Foundation"
+		"-framework ServiceManagement"
+	)
 elseif(WIN32)
 	target_sources(DillonBastanUpdaterClient PRIVATE src/platform/ClientWindows.cpp)
 else()

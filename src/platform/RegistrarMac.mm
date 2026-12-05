@@ -18,6 +18,24 @@ int main(int argc, const char* argv[])
 				return 0;
 			return [service registerAndReturnError:&error] ? 0 : 1;
 		}
+		if ([command isEqualToString:@"refresh"])
+		{
+			if (service.status != SMAppServiceStatusNotRegistered)
+			{
+				dispatch_semaphore_t done = dispatch_semaphore_create(0);
+				__block NSError* unregisterError = nil;
+				[service unregisterWithCompletionHandler:^(NSError* value)
+				{
+					unregisterError = value;
+					dispatch_semaphore_signal(done);
+				}];
+				if (dispatch_semaphore_wait(done,
+				                            dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC)) != 0 ||
+				    unregisterError != nil)
+					return 1;
+			}
+			return [service registerAndReturnError:&error] ? 0 : 1;
+		}
 		if ([command isEqualToString:@"unregister"])
 		{
 			if (service.status == SMAppServiceStatusNotRegistered) return 0;

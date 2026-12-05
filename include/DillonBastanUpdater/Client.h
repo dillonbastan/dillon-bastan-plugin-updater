@@ -32,6 +32,7 @@ class Client
 	bool submit(const juce::File& job);
 	Status getStatus();
 	bool isAvailable();
+	bool requestEnable();
 
    private:
 	struct Impl;

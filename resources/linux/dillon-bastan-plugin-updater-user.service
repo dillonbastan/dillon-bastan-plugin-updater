@@ -1,0 +1,14 @@
+[Unit]
+Description=Dillon Bastan Plugin Updater
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/dillon-bastan/DillonBastanUpdaterService
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/dillon-bastan-plugin-updater %h/.vst3 %h/.lv2 %h/.local/bin
+
+[Install]
+WantedBy=default.target

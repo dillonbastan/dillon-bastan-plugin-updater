@@ -46,6 +46,29 @@ Service::Service() : Thread("Dillon Bastan Plugin Updater")
 	serviceDataDirectory().createDirectory();
 	serviceStagingDirectory().createDirectory();
 	m_state.load();
+	for (const auto& stored : m_state.jobs())
+	{
+		if (stored.state != 4) continue;
+		auto* job = m_state.find(stored.product);
+		if (job == nullptr) continue;
+		const auto installed = serviceDataDirectory()
+		                           .getChildFile("products")
+		                           .getChildFile(stored.product + ".version")
+		                           .loadFileAsString()
+		                           .trim();
+		if (installed == stored.version)
+		{
+			job->state = 5;
+			job->message.clear();
+			m_state.setInstalledVersion(stored.product, stored.version);
+			juce::File(stored.installer).deleteFile();
+		}
+		else
+		{
+			job->state = 3;
+			job->updated = juce::Time::currentTimeMillis();
+		}
+	}
 	removeDeadHosts();
 	m_state.save();
 	startThread();
