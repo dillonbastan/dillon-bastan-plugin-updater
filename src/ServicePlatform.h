@@ -14,6 +14,7 @@ struct ProcessIdentity
 };
 
 bool processAlive(const ProcessIdentity& process);
+juce::Result preparePlatformPackage(const juce::File& installer);
 juce::Result verifyPlatformInstaller(const juce::File& installer, const Product& product);
 juce::Result installPlatformPackage(const juce::File& installer, const Job& job);
 bool platformInstallIsAsynchronous() noexcept;

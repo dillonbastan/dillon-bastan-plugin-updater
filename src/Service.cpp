@@ -1,10 +1,10 @@
 #include "Service.h"
 
+#include <algorithm>
+
 #include "Manifest.h"
 #include "Paths.h"
 #include "Products.h"
-
-#include <algorithm>
 
 namespace DillonBastanUpdater
 {
@@ -26,8 +26,8 @@ bool isNewer(juce::String candidate, juce::String current)
 	{
 		if (version.startsWithChar('v')) version = version.substring(1);
 		juce::Array<int> result;
-		for (const auto& token : juce::StringArray::fromTokens(version.upToFirstOccurrenceOf(
-		                                                     "-", false, false), ".", {}))
+		for (const auto& token : juce::StringArray::fromTokens(
+		         version.upToFirstOccurrenceOf("-", false, false), ".", {}))
 			result.add(token.getIntValue());
 		return result;
 	};
@@ -43,7 +43,8 @@ bool isNewer(juce::String candidate, juce::String current)
 }
 }  // namespace
 
-Service::Service() : Thread("Dillon Bastan Plugin Updater")
+Service::Service() :
+    Thread("Dillon Bastan Plugin Updater")
 {
 	serviceDataDirectory().createDirectory();
 	serviceStagingDirectory().createDirectory();
@@ -173,8 +174,13 @@ Response Service::submit(const Request& request, ProcessIdentity peer)
 		return {false, 0, {}, "The update is not newer than the installed version."};
 	}
 
-	m_state.put({request.product, job.manifest.version, job.installer.getFullPathName(),
-	             job.manifest.asset.sha256, job.manifest.envelope, {}, 2,
+	m_state.put({request.product,
+	             job.manifest.version,
+	             job.installer.getFullPathName(),
+	             job.manifest.asset.sha256,
+	             job.manifest.envelope,
+	             {},
+	             2,
 	             juce::Time::currentTimeMillis()});
 	m_state.save();
 	return {true, 2, job.manifest.version, {}};
@@ -243,9 +249,9 @@ void Service::stageSubmittedJobs()
 		return;
 	}
 	const auto destination = serviceStagingDirectory().getChildFile(
-		stored.product + "-" + stored.version + extensionFor(manifest.asset));
+	    stored.product + "-" + stored.version + extensionFor(manifest.asset));
 	const auto temporary = destination.getSiblingFile(destination.getFileName() + "." +
-	                                                   juce::Uuid().toString() + ".part");
+	                                                  juce::Uuid().toString() + ".part");
 	const juce::ScopeGuard removeTemporary{[&] { temporary.deleteFile(); }};
 	if (!juce::File(stored.installer).copyFileTo(temporary))
 	{
@@ -310,8 +316,10 @@ void Service::installReadyJobs()
 					}
 					else
 					{
-						job->state = 3;
-						job->updated = now;
+						job->state = 6;
+						job->message =
+						    "The installer did not confirm completion. Please "
+						    "install the update manually.";
 					}
 					changed = true;
 				}
@@ -368,6 +376,11 @@ void Service::installReadyJobs()
 		return;
 	}
 
+	if (const auto result = preparePlatformPackage(job.installer); result.failed())
+	{
+		fail(result.getErrorMessage());
+		return;
+	}
 	const juce::ScopedLock lock(m_lock);
 	auto* jobState = m_state.find(stored.product);
 	if (jobState == nullptr || jobState->version != stored.version || jobState->state != 3) return;
@@ -413,8 +426,7 @@ void Service::cleanup()
 {
 	juce::Array<juce::File> files;
 	serviceStagingDirectory().findChildFiles(files, juce::File::findFilesAndDirectories, false);
-	std::sort(files.begin(), files.end(),
-	          [](const auto& a, const auto& b)
+	std::sort(files.begin(), files.end(), [](const auto& a, const auto& b)
 	          { return a.getLastModificationTime() < b.getLastModificationTime(); });
 	juce::int64 total = 0;
 	for (const auto& file : files)
@@ -426,7 +438,8 @@ void Service::cleanup()
 		              file.getLastModificationTime().toMilliseconds() >=
 		                  juce::Time::currentTimeMillis() - 60ll * 60ll * 1000ll;
 		for (const auto& job : m_state.jobs())
-			if (juce::File(job.installer) == file && job.state >= 3 && job.state <= 4) active = true;
+			if (juce::File(job.installer) == file && job.state >= 3 && job.state <= 4)
+				active = true;
 		if (!active && !file.isDirectory())
 		{
 			total -= file.getSize();

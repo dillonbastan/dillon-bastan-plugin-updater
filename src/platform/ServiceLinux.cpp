@@ -1,22 +1,23 @@
-#include "Service.h"
-
-#include "Paths.h"
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/un.h>
-#include <unistd.h>
+
+#include "Paths.h"
+#include "Service.h"
 
 namespace DillonBastanUpdater
 {
 namespace
 {
-std::atomic<bool> stopping{false};
+volatile std::sig_atomic_t stopping = 0;
 
 uint64_t tokenForProcess(pid_t process)
 {
@@ -46,8 +47,8 @@ bool transfer(int socket, void* data, size_t size, bool write)
 	auto* bytes = static_cast<uint8_t*>(data);
 	while (size > 0)
 	{
-		const auto result = write ? ::send(socket, bytes, size, MSG_NOSIGNAL)
-		                          : ::recv(socket, bytes, size, 0);
+		const auto result =
+		    write ? ::send(socket, bytes, size, MSG_NOSIGNAL) : ::recv(socket, bytes, size, 0);
 		if (result <= 0) return false;
 		bytes += result;
 		size -= (size_t)result;
@@ -57,7 +58,7 @@ bool transfer(int socket, void* data, size_t size, bool write)
 
 void signalHandler(int)
 {
-	stopping.store(true, std::memory_order_release);
+	stopping = 1;
 }
 
 juce::File findInstallScript(const juce::File& root)
@@ -66,7 +67,7 @@ juce::File findInstallScript(const juce::File& root)
 	root.findChildFiles(scripts, juce::File::findFiles, true, "install.sh");
 	return scripts.size() == 1 ? scripts[0] : juce::File{};
 }
-}
+}  // namespace
 
 bool processAlive(const ProcessIdentity& process)
 {
@@ -79,20 +80,29 @@ juce::Result verifyPlatformInstaller(const juce::File&, const Product&)
 	return juce::Result::ok();
 }
 
-juce::Result installPlatformPackage(const juce::File& installer, const Job&)
+juce::Result preparePlatformPackage(const juce::File& installer)
 {
-	const auto extraction = serviceStagingDirectory().getChildFile("extract-" +
-	                                                              juce::Uuid().toString());
+	const auto extraction =
+	    serviceStagingDirectory().getChildFile("extract-" + installer.getFileName());
+	if (extraction.exists()) extraction.deleteRecursively();
 	if (extraction.createDirectory().failed())
 		return juce::Result::fail("Could not stage the Linux update.");
 	juce::ChildProcess tar;
-	if (!tar.start({"/bin/tar", "-xzf", installer.getFullPathName(), "-C",
-	                extraction.getFullPathName()}))
+	if (!tar.start(
+	        {"/bin/tar", "-xzf", installer.getFullPathName(), "-C", extraction.getFullPathName()}))
 		return juce::Result::fail("Could not extract the Linux update.");
 	tar.readAllProcessOutput();
 	if (!tar.waitForProcessToFinish(-1) || tar.getExitCode() != 0)
 		return juce::Result::fail("Could not extract the Linux update.");
 	const auto script = findInstallScript(extraction);
+	if (!script.existsAsFile()) return juce::Result::fail("Invalid Linux update.");
+	return juce::Result::ok();
+}
+
+juce::Result installPlatformPackage(const juce::File& installer, const Job&)
+{
+	const auto script = findInstallScript(
+	    serviceStagingDirectory().getChildFile("extract-" + installer.getFileName()));
 	if (!script.existsAsFile()) return juce::Result::fail("Invalid Linux update.");
 	juce::ChildProcess install;
 	const auto mode = ::geteuid() == 0 ? "system-root" : "user-update";
@@ -128,11 +138,17 @@ int runService()
 	    ::listen(listener, 16) != 0)
 		return 1;
 	::chmod(path.toRawUTF8(), ::geteuid() == 0 ? 0666 : 0600);
-	while (!stopping.load(std::memory_order_acquire))
+	while (!stopping)
 	{
+		pollfd ready{listener, POLLIN, 0};
+		if (::poll(&ready, 1, 250) != 1 || !(ready.revents & POLLIN)) continue;
 		const int client = ::accept4(listener, nullptr, nullptr, SOCK_CLOEXEC);
 		if (client < 0) continue;
 		const juce::ScopeGuard closeClient{[client] { ::close(client); }};
+		timeval timeout{1, 500000};
+		if (::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0 ||
+		    ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) != 0)
+			continue;
 		ucred credentials{};
 		socklen_t credentialsSize = sizeof(credentials);
 		if (::getsockopt(client, SOL_SOCKET, SO_PEERCRED, &credentials, &credentialsSize) != 0)
@@ -142,9 +158,9 @@ int runService()
 			continue;
 		juce::MemoryBlock request(size);
 		if (!transfer(client, request.getData(), size, false)) continue;
-		const auto response = service().handle(
-		    request.getData(), request.getSize(),
-		    {(uint64_t)credentials.pid, tokenForProcess(credentials.pid)});
+		const auto response =
+		    service().handle(request.getData(), request.getSize(),
+		                     {(uint64_t)credentials.pid, tokenForProcess(credentials.pid)});
 		uint32_t responseSize = (uint32_t)response.getSize();
 		transfer(client, &responseSize, sizeof(responseSize), true);
 		transfer(client, const_cast<void*>(response.getData()), responseSize, true);

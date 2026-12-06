@@ -10,7 +10,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=read-only
 ProtectSystem=strict
-ReadWritePaths=/var/lib/dillon-bastan-plugin-updater /usr/local/lib/vst3 /usr/local/lib/lv2 /usr/local/bin /usr/local/lib/dillon-bastan /etc/systemd/system
+ReadWritePaths=/var/lib/dillon-bastan-plugin-updater /usr/local/lib/vst3 /usr/local/lib/lv2 /usr/local/bin /usr/local/lib/dillon-bastan /etc/systemd/system /usr/local/share/dillon-bastan
 
 [Install]
 WantedBy=multi-user.target

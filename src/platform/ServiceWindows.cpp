@@ -1,14 +1,14 @@
-#include "Service.h"
-
-#include <windows.h>
 #include <sddl.h>
 #include <softpub.h>
 #include <wincrypt.h>
+#include <windows.h>
 #include <wintrust.h>
 
 #include <algorithm>
 #include <string>
 #include <vector>
+
+#include "Service.h"
 
 namespace DillonBastanUpdater
 {
@@ -31,15 +31,33 @@ uint64_t tokenForProcess(DWORD process)
 	return ok ? value.QuadPart : 0;
 }
 
+bool complete(HANDLE pipe, OVERLAPPED& operation, BOOL started, DWORD& count)
+{
+	if (started) return true;
+	if (::GetLastError() != ERROR_IO_PENDING) return false;
+	const HANDLE events[]{stopEvent, operation.hEvent};
+	if (::WaitForMultipleObjects(2, events, FALSE, 1500) == WAIT_OBJECT_0 + 1)
+		return ::GetOverlappedResult(pipe, &operation, &count, FALSE) != FALSE;
+	::CancelIoEx(pipe, &operation);
+	::GetOverlappedResult(pipe, &operation, &count, TRUE);
+	return false;
+}
+
 bool transfer(HANDLE pipe, void* data, DWORD size, bool write)
 {
+	const HANDLE event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+	if (event == nullptr) return false;
+	const juce::ScopeGuard close{[event] { ::CloseHandle(event); }};
 	auto* bytes = static_cast<uint8_t*>(data);
 	while (size > 0)
 	{
 		DWORD count = 0;
-		const BOOL ok = write ? ::WriteFile(pipe, bytes, size, &count, nullptr)
-		                      : ::ReadFile(pipe, bytes, size, &count, nullptr);
-		if (!ok || count == 0) return false;
+		::ResetEvent(event);
+		OVERLAPPED operation{};
+		operation.hEvent = event;
+		const BOOL started = write ? ::WriteFile(pipe, bytes, size, &count, &operation)
+		                           : ::ReadFile(pipe, bytes, size, &count, &operation);
+		if (!complete(pipe, operation, started, count) || count == 0) return false;
 		bytes += count;
 		size -= count;
 	}
@@ -53,9 +71,9 @@ juce::String publisher(const juce::File& file)
 	DWORD encoding = 0, content = 0, format = 0;
 	const auto path = file.getFullPathName();
 	if (!::CryptQueryObject(CERT_QUERY_OBJECT_FILE, path.toWideCharPointer(),
-	                       CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
-	                       CERT_QUERY_FORMAT_FLAG_BINARY, 0, &encoding, &content, &format, &store,
-	                       &message, nullptr))
+	                        CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
+	                        CERT_QUERY_FORMAT_FLAG_BINARY, 0, &encoding, &content, &format, &store,
+	                        &message, nullptr))
 		return {};
 	const juce::ScopeGuard close{[&]
 	                             {
@@ -70,22 +88,23 @@ juce::String publisher(const juce::File& file)
 	CERT_INFO info{};
 	info.Issuer = signer->Issuer;
 	info.SerialNumber = signer->SerialNumber;
-	const auto* certificate = ::CertFindCertificateInStore(
-	    store, encoding, 0, CERT_FIND_SUBJECT_CERT, &info, nullptr);
+	const auto* certificate =
+	    ::CertFindCertificateInStore(store, encoding, 0, CERT_FIND_SUBJECT_CERT, &info, nullptr);
 	if (certificate == nullptr) return {};
 	const juce::ScopeGuard free{[certificate] { ::CertFreeCertificateContext(certificate); }};
-	const DWORD length = ::CertGetNameStringW(certificate, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr,
-	                                          nullptr, 0);
+	const DWORD length =
+	    ::CertGetNameStringW(certificate, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, nullptr, 0);
 	if (length <= 1) return {};
 	std::vector<wchar_t> name(length);
-	::CertGetNameStringW(certificate, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, name.data(), length);
+	::CertGetNameStringW(certificate, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nullptr, name.data(),
+	                     length);
 	return juce::String(name.data());
 }
 
 juce::Result run(const juce::File& installer)
 {
-	std::wstring command = L"\"" + std::wstring(installer.getFullPathName().toWideCharPointer()) +
-	                       L"\" /S";
+	std::wstring command =
+	    L"\"" + std::wstring(installer.getFullPathName().toWideCharPointer()) + L"\" /S";
 	std::vector<wchar_t> mutableCommand(command.begin(), command.end());
 	mutableCommand.push_back(L'\0');
 	STARTUPINFOW startup{};
@@ -97,8 +116,8 @@ juce::Result run(const juce::File& installer)
 		std::copy(command.begin(), command.end(), mutableCommand.begin());
 		mutableCommand.back() = L'\0';
 		return ::CreateProcessW(installer.getFullPathName().toWideCharPointer(),
-		                        mutableCommand.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr,
-		                        &startup, &process) != FALSE;
+		                        mutableCommand.data(), nullptr, nullptr, FALSE, flags, nullptr,
+		                        nullptr, &startup, &process) != FALSE;
 	};
 	if (!start(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB | CREATE_UNICODE_ENVIRONMENT) &&
 	    !start(CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT))
@@ -123,10 +142,6 @@ void WINAPI control(DWORD code)
 	{
 		setServiceState(SERVICE_STOP_PENDING);
 		::SetEvent(stopEvent);
-		const HANDLE wake = ::CreateFileW(L"\\\\.\\pipe\\DillonBastanPluginUpdater",
-		                                  GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
-		                                  FILE_ATTRIBUTE_NORMAL, nullptr);
-		if (wake != INVALID_HANDLE_VALUE) ::CloseHandle(wake);
 	}
 }
 
@@ -141,11 +156,35 @@ void serve()
 	while (::WaitForSingleObject(stopEvent, 0) != WAIT_OBJECT_0)
 	{
 		const HANDLE pipe = ::CreateNamedPipeW(
-		    L"\\\\.\\pipe\\DillonBastanPluginUpdater", PIPE_ACCESS_DUPLEX,
+		    L"\\\\.\\pipe\\DillonBastanPluginUpdater", PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
 		    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
 		    PIPE_UNLIMITED_INSTANCES, 512 * 1024, 512 * 1024, 1000, &security);
 		if (pipe == INVALID_HANDLE_VALUE) break;
-		if (::ConnectNamedPipe(pipe, nullptr) || ::GetLastError() == ERROR_PIPE_CONNECTED)
+		const HANDLE event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+		if (event == nullptr)
+		{
+			::CloseHandle(pipe);
+			break;
+		}
+		OVERLAPPED connection{};
+		connection.hEvent = event;
+		const BOOL connected = ::ConnectNamedPipe(pipe, &connection);
+		const DWORD error = connected ? ERROR_SUCCESS : ::GetLastError();
+		bool accepted = connected || error == ERROR_PIPE_CONNECTED;
+		if (!accepted && error == ERROR_IO_PENDING)
+		{
+			const HANDLE events[]{stopEvent, event};
+			DWORD count = 0;
+			accepted = ::WaitForMultipleObjects(2, events, FALSE, INFINITE) == WAIT_OBJECT_0 + 1 &&
+			           ::GetOverlappedResult(pipe, &connection, &count, FALSE);
+			if (!accepted)
+			{
+				::CancelIoEx(pipe, &connection);
+				::GetOverlappedResult(pipe, &connection, &count, TRUE);
+			}
+		}
+		::CloseHandle(event);
+		if (accepted)
 		{
 			uint32_t size = 0;
 			if (transfer(pipe, &size, sizeof(size), false) && size > 0 && size <= 512 * 1024)
@@ -155,15 +194,16 @@ void serve()
 				{
 					ULONG process = 0;
 					::GetNamedPipeClientProcessId(pipe, &process);
-					const auto response = service().handle(
-					    request.getData(), request.getSize(), {process, tokenForProcess(process)});
+					const auto response = service().handle(request.getData(), request.getSize(),
+					                                       {process, tokenForProcess(process)});
 					uint32_t responseSize = (uint32_t)response.getSize();
 					transfer(pipe, &responseSize, sizeof(responseSize), true);
 					transfer(pipe, const_cast<void*>(response.getData()), responseSize, true);
+					uint8_t finished = 0;
+					transfer(pipe, &finished, 1, false);
 				}
 			}
 		}
-		::FlushFileBuffers(pipe);
 		::DisconnectNamedPipe(pipe);
 		::CloseHandle(pipe);
 	}
@@ -185,7 +225,7 @@ void WINAPI serviceMain(DWORD, wchar_t**)
 	setServiceState(SERVICE_STOPPED);
 	::CloseHandle(stopEvent);
 }
-}
+}  // namespace
 
 bool processAlive(const ProcessIdentity& process)
 {
@@ -212,6 +252,11 @@ juce::Result verifyPlatformInstaller(const juce::File& installer, const Product&
 	::WinVerifyTrust(nullptr, &policy, &trust);
 	if (result != ERROR_SUCCESS || publisher(installer) != product.windowsPublisher)
 		return juce::Result::fail("The Windows installer signature is not trusted.");
+	return juce::Result::ok();
+}
+
+juce::Result preparePlatformPackage(const juce::File&)
+{
 	return juce::Result::ok();
 }
 
