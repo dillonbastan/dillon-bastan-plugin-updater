@@ -59,6 +59,15 @@ bool Client::isAvailable()
 
 bool Client::requestEnable()
 {
-	return enableService(m_impl->product);
+	return requestEnableStatus() != EnableResult::failed;
+}
+
+EnableResult Client::requestEnableStatus()
+{
+#if JUCE_MAC
+	return enableMacService(m_impl->product);
+#else
+	return enableService(m_impl->product) ? EnableResult::enabled : EnableResult::failed;
+#endif
 }
 }

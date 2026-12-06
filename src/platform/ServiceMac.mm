@@ -80,7 +80,15 @@ bool platformInstallIsAsynchronous() noexcept
 int runService()
 {
 	service();
-	xpc_main(acceptConnection);
-	return 0;
+	auto listener = xpc_connection_create_mach_service(
+	    "com.dillonbastan.plugin-updater", dispatch_get_main_queue(), XPC_CONNECTION_MACH_SERVICE_LISTENER);
+	if (listener == nullptr) return 1;
+	xpc_connection_set_event_handler(listener, ^(xpc_object_t event)
+	{
+		if (xpc_get_type(event) == XPC_TYPE_CONNECTION)
+			acceptConnection((xpc_connection_t)event);
+	});
+	xpc_connection_resume(listener);
+	dispatch_main();
 }
 }

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.26)
 
-project(DillonBastanPluginUpdater VERSION 1.0.1)
+project(DillonBastanPluginUpdater VERSION 1.0.2)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/resources/helper-revision.txt" DBUP_HELPER_REVISION)
 string(STRIP "${DBUP_HELPER_REVISION}" DBUP_HELPER_REVISION)
 if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)

@@ -35,7 +35,7 @@ bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
 		if (request.isEmpty() || request.getSize() > 512 * 1024) return false;
 		auto queue = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
 		auto connection = xpc_connection_create_mach_service(
-		    "com.dillonbastan.plugin-updater", queue, 0);
+		    "com.dillonbastan.plugin-updater", queue, XPC_CONNECTION_MACH_SERVICE_PRIVILEGED);
 		if (connection == nullptr) return false;
 		xpc_connection_set_event_handler(connection, ^(xpc_object_t) {});
 		xpc_connection_resume(connection);
@@ -71,20 +71,26 @@ bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
 
 bool enableService(const juce::String& product)
 {
+	return enableMacService(product) != EnableResult::failed;
+}
+
+EnableResult enableMacService(const juce::String& product)
+{
 	juce::ignoreUnused(product);
 	@autoreleasepool
 	{
 		const juce::File registrar(
 		    "/Library/Application Support/Dillon Bastan/Plugin Updater/"
 		    "Dillon Bastan Updater.app/Contents/MacOS/Dillon Bastan Updater");
-		if (!registrar.existsAsFile()) return false;
+		if (!registrar.existsAsFile()) return EnableResult::failed;
 		juce::ChildProcess process;
-		if (!process.start({registrar.getFullPathName(), "register"})) return false;
-		if (!process.waitForProcessToFinish(5000)) return false;
+		if (!process.start({registrar.getFullPathName(), "register"})) return EnableResult::failed;
+		if (!process.waitForProcessToFinish(5000)) return EnableResult::failed;
 		const int result = process.getExitCode();
 		if (result == 3)
 			dispatch_async(dispatch_get_main_queue(), ^{ [SMAppService openSystemSettingsLoginItems]; });
-		return result == 0 || result == 3;
+		if (result == 0) return EnableResult::enabled;
+		return result == 3 ? EnableResult::approvalRequired : EnableResult::failed;
 	}
 }
 }

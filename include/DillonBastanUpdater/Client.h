@@ -22,6 +22,8 @@ struct Status
 	juce::String message;
 };
 
+enum class EnableResult { failed, enabled, approvalRequired };
+
 class Client
 {
    public:
@@ -34,6 +36,7 @@ class Client
 	Status getStatus();
 	bool isAvailable();
 	bool requestEnable();
+	EnableResult requestEnableStatus();
 
    private:
 	struct Impl;
