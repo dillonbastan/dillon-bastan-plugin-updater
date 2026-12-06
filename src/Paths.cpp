@@ -49,6 +49,7 @@ juce::String socketPath(bool user)
 			return juce::File(runtime)
 			    .getChildFile("dillon-bastan-plugin-updater.sock")
 			    .getFullPathName();
+		return {};
 	}
 	return "/run/dillon-bastan-plugin-updater.sock";
 #else

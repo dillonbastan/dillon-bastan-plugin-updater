@@ -62,6 +62,11 @@ juce::Result verifyPlatformInstaller(const juce::File& installer, const Product&
 	return juce::Result::ok();
 }
 
+juce::Result preparePlatformPackage(const juce::File&)
+{
+	return juce::Result::ok();
+}
+
 juce::Result installPlatformPackage(const juce::File& installer, const Job&)
 {
 	return run({"/usr/sbin/installer", "-pkg", installer.getFullPathName(), "-target", "/"});

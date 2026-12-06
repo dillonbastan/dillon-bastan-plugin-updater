@@ -1,14 +1,14 @@
-#include "Transport.h"
-
-#include "Paths.h"
-
-#include <cerrno>
-#include <cstring>
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+
+#include "Paths.h"
+#include "Transport.h"
 
 namespace DillonBastanUpdater
 {
@@ -21,8 +21,8 @@ bool transfer(int socket, void* data, size_t size, bool write)
 	auto* bytes = static_cast<uint8_t*>(data);
 	while (size > 0)
 	{
-		const auto result = write ? ::send(socket, bytes, size, MSG_NOSIGNAL)
-		                          : ::recv(socket, bytes, size, 0);
+		const auto result =
+		    write ? ::send(socket, bytes, size, MSG_NOSIGNAL) : ::recv(socket, bytes, size, 0);
 		if (result <= 0) return false;
 		bytes += result;
 		size -= (size_t)result;
@@ -42,10 +42,10 @@ bool prefersUserService(const juce::String& product)
 	if (application.isEmpty()) return false;
 
 	const auto configured = juce::SystemStats::getEnvironmentVariable("XDG_CONFIG_HOME", {});
-	const auto root = configured.isNotEmpty()
-	                      ? juce::File(configured)
-	                      : juce::File::getSpecialLocation(juce::File::userHomeDirectory)
-	                            .getChildFile(".config");
+	const auto root =
+	    configured.isNotEmpty()
+	        ? juce::File(configured)
+	        : juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".config");
 	return root.getChildFile("Dillon Bastan")
 	    .getChildFile(application)
 	    .getChildFile("Updates")
@@ -69,7 +69,7 @@ bool connectWithTimeout(int socket, const sockaddr_un& address)
 }  // namespace
 
 bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
-	          const juce::String& product)
+              const juce::String& product)
 {
 	if (request.isEmpty() || request.getSize() > 512 * 1024) return false;
 	const auto path = socketPath(prefersUserService(product));
@@ -107,12 +107,12 @@ bool enableService(const juce::String& product)
 	if (prefersUserService(product))
 	{
 		juce::ChildProcess process;
-		if (process.start({"/usr/bin/systemctl", "--user", "start",
-		                   "dillon-bastan-plugin-updater.service"}))
+		if (process.start(
+		        {"/usr/bin/systemctl", "--user", "start", "dillon-bastan-plugin-updater.service"}))
 		{
-			process.waitForProcessToFinish(5000);
-			if (process.getExitCode() == 0) return true;
+			if (process.waitForProcessToFinish(5000) && process.getExitCode() == 0) return true;
 		}
+		return false;
 	}
 	return juce::File(socketPath(false)).exists();
 }

@@ -82,7 +82,8 @@ bool enableService(const juce::String& product)
 		if (!process.start({registrar.getFullPathName(), "register"})) return false;
 		if (!process.waitForProcessToFinish(5000)) return false;
 		const int result = process.getExitCode();
-		if (result == 3) [SMAppService openSystemSettingsLoginItems];
+		if (result == 3)
+			dispatch_async(dispatch_get_main_queue(), ^{ [SMAppService openSystemSettingsLoginItems]; });
 		return result == 0 || result == 3;
 	}
 }
