@@ -4,41 +4,74 @@
 #import <ServiceManagement/ServiceManagement.h>
 #include <xpc/xpc.h>
 
+#include <memory>
+
 namespace DillonBastanUpdater
 {
-bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response)
+namespace
 {
+struct ReplyState
+{
+	ReplyState() : completed(dispatch_semaphore_create(0)) {}
+	~ReplyState()
+	{
+		if (reply != nullptr) xpc_release(reply);
+#if !OS_OBJECT_USE_OBJC
+		dispatch_release(completed);
+#endif
+	}
+
+	dispatch_semaphore_t completed;
+	xpc_object_t reply{nullptr};
+};
+}  // namespace
+
+bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
+	          const juce::String& product)
+{
+	juce::ignoreUnused(product);
 	@autoreleasepool
 	{
+		if (request.isEmpty() || request.getSize() > 512 * 1024) return false;
+		auto queue = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
 		auto connection = xpc_connection_create_mach_service(
-		    "com.dillonbastan.plugin-updater", dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), 0);
+		    "com.dillonbastan.plugin-updater", queue, 0);
 		if (connection == nullptr) return false;
 		xpc_connection_set_event_handler(connection, ^(xpc_object_t) {});
 		xpc_connection_resume(connection);
 		auto message = xpc_dictionary_create(nullptr, nullptr, 0);
 		xpc_dictionary_set_data(message, "request", request.getData(), request.getSize());
-		auto reply = xpc_connection_send_message_with_reply_sync(connection, message);
+		auto state = std::make_shared<ReplyState>();
+		xpc_connection_send_message_with_reply(connection, message, queue, ^(xpc_object_t reply)
+		{
+			state->reply = xpc_retain(reply);
+			dispatch_semaphore_signal(state->completed);
+		});
 		xpc_release(message);
+		const bool completed = dispatch_semaphore_wait(
+		                           state->completed,
+		                           dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC)) == 0;
 		bool ok = false;
-		if (reply != nullptr && xpc_get_type(reply) == XPC_TYPE_DICTIONARY)
+		if (completed && state->reply != nullptr &&
+		    xpc_get_type(state->reply) == XPC_TYPE_DICTIONARY)
 		{
 			size_t size = 0;
-			if (const auto* data = xpc_dictionary_get_data(reply, "response", &size);
+			if (const auto* data = xpc_dictionary_get_data(state->reply, "response", &size);
 			    data != nullptr && size <= 512 * 1024)
 			{
 				response.replaceAll(data, size);
 				ok = true;
 			}
 		}
-		if (reply != nullptr) xpc_release(reply);
 		xpc_connection_cancel(connection);
 		xpc_release(connection);
 		return ok;
 	}
 }
 
-bool enableService()
+bool enableService(const juce::String& product)
 {
+	juce::ignoreUnused(product);
 	@autoreleasepool
 	{
 		const juce::File registrar(

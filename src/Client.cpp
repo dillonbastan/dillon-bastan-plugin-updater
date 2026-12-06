@@ -16,7 +16,7 @@ struct Client::Impl
 		if (findProduct(product) == nullptr) return response;
 		const auto bytes = encode(Request{command, product, path});
 		juce::MemoryBlock reply;
-		if (bytes.isEmpty() || !transact(bytes, reply)) return response;
+		if (bytes.isEmpty() || !transact(bytes, reply, product)) return response;
 		decode(reply.getData(), reply.getSize(), response);
 		return response;
 	}
@@ -29,7 +29,15 @@ Client::~Client() = default;
 
 bool Client::registerHost()
 {
-	return m_impl->send(Command::registerHost).ok;
+	return registerHostAndGetStatus().state != JobState::unavailable;
+}
+
+Status Client::registerHostAndGetStatus()
+{
+	const auto response = m_impl->send(Command::registerHost);
+	if (!response.ok) return {JobState::unavailable, response.version, response.message};
+	const auto state = response.state == 0 ? JobState::idle : (JobState)response.state;
+	return {state, response.version, response.message};
 }
 
 bool Client::submit(const juce::File& job)
@@ -51,6 +59,6 @@ bool Client::isAvailable()
 
 bool Client::requestEnable()
 {
-	return enableService();
+	return enableService(m_impl->product);
 }
 }  // namespace DillonBastanUpdater

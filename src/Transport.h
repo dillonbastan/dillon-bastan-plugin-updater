@@ -4,6 +4,7 @@
 
 namespace DillonBastanUpdater
 {
-bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response);
-bool enableService();
+bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
+	          const juce::String& product);
+bool enableService(const juce::String& product);
 }  // namespace DillonBastanUpdater

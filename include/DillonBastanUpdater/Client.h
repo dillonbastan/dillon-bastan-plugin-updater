@@ -29,6 +29,7 @@ class Client
 	~Client();
 
 	bool registerHost();
+	Status registerHostAndGetStatus();
 	bool submit(const juce::File& job);
 	Status getStatus();
 	bool isAvailable();

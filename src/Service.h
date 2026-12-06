@@ -22,6 +22,7 @@ class Service final : private juce::Thread
 	Response submit(const Request& request, ProcessIdentity peer);
 	Response status(const Request& request);
 	bool removeDeadHosts();
+	void stageSubmittedJobs();
 	void installReadyJobs();
 	bool hasActiveHost(const juce::String& product) const;
 	void cleanup();

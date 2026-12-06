@@ -100,7 +100,7 @@ juce::Result verifyManifest(const juce::String& envelope, const Product& product
 	return juce::Result::ok();
 }
 
-juce::Result readJob(const juce::File& file, Job& result)
+juce::Result readJob(const juce::File& file, Job& result, bool verifyFile)
 {
 	if (!file.existsAsFile() || file.isSymbolicLink() || file.getSize() > 512 * 1024)
 		return juce::Result::fail("Invalid update job.");
@@ -118,11 +118,13 @@ juce::Result readJob(const juce::File& file, Job& result)
 		return verified;
 	parsed.installer = juce::File(object->getProperty("installer").toString());
 	parsed.source = file;
-	if (!parsed.installer.existsAsFile() || parsed.installer.isSymbolicLink())
+	if (!parsed.installer.existsAsFile() || parsed.installer.isSymbolicLink() ||
+	    parsed.installer.getSize() != parsed.manifest.asset.size)
 		return juce::Result::fail("Invalid installer path.");
-	if (const auto verified = verifyInstaller(parsed.installer, parsed.manifest.asset);
-	    verified.failed())
-		return verified;
+	if (verifyFile)
+		if (const auto verified = verifyInstaller(parsed.installer, parsed.manifest.asset);
+		    verified.failed())
+			return verified;
 	result = std::move(parsed);
 	return juce::Result::ok();
 }
