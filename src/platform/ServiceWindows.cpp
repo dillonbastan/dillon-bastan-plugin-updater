@@ -1,14 +1,17 @@
+#include "Service.h"
+
+#if JUCE_WINDOWS
+#include <windows.h>
+#endif
+
 #include <sddl.h>
 #include <softpub.h>
 #include <wincrypt.h>
-#include <windows.h>
 #include <wintrust.h>
 
 #include <algorithm>
 #include <string>
 #include <vector>
-
-#include "Service.h"
 
 namespace DillonBastanUpdater
 {
