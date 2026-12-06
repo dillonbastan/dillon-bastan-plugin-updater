@@ -13,4 +13,4 @@ struct Product
 };
 
 const Product* findProduct(const juce::String& id) noexcept;
-}  // namespace DillonBastanUpdater
+}

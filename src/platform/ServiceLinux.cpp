@@ -67,7 +67,7 @@ juce::File findInstallScript(const juce::File& root)
 	root.findChildFiles(scripts, juce::File::findFiles, true, "install.sh");
 	return scripts.size() == 1 ? scripts[0] : juce::File{};
 }
-}  // namespace
+}
 
 bool processAlive(const ProcessIdentity& process)
 {
@@ -167,4 +167,4 @@ int runService()
 	}
 	return 0;
 }
-}  // namespace DillonBastanUpdater
+}

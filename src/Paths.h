@@ -9,4 +9,4 @@ juce::File serviceStateFile();
 juce::File serviceStagingDirectory();
 juce::String serviceName();
 juce::String socketPath(bool user);
-}  // namespace DillonBastanUpdater
+}

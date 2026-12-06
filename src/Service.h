@@ -32,4 +32,4 @@ class Service final : private juce::Thread
 };
 
 Service& service();
-}  // namespace DillonBastanUpdater
+}

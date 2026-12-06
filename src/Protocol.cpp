@@ -28,7 +28,7 @@ bool validString(const juce::String& value, int maxBytes)
 {
 	return value.getNumBytesAsUTF8() <= maxBytes && !value.containsChar(juce::juce_wchar(0));
 }
-}  // namespace
+}
 
 juce::MemoryBlock encode(const Request& request)
 {
@@ -89,4 +89,4 @@ bool decode(const void* data, size_t size, Response& response)
 	response = std::move(parsed);
 	return true;
 }
-}  // namespace DillonBastanUpdater
+}

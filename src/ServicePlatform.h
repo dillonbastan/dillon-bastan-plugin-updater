@@ -19,4 +19,4 @@ juce::Result verifyPlatformInstaller(const juce::File& installer, const Product&
 juce::Result installPlatformPackage(const juce::File& installer, const Job& job);
 bool platformInstallIsAsynchronous() noexcept;
 int runService();
-}  // namespace DillonBastanUpdater
+}

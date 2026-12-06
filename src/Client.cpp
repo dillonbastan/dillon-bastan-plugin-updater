@@ -61,4 +61,4 @@ bool Client::requestEnable()
 {
 	return enableService(m_impl->product);
 }
-}  // namespace DillonBastanUpdater
+}

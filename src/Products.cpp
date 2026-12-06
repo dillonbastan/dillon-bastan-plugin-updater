@@ -20,4 +20,4 @@ const Product* findProduct(const juce::String& id) noexcept
 		if (product.id == id) return &product;
 	return nullptr;
 }
-}  // namespace DillonBastanUpdater
+}

@@ -24,7 +24,7 @@ struct ReplyState
 	dispatch_semaphore_t completed;
 	xpc_object_t reply{nullptr};
 };
-}  // namespace
+}
 
 bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
 	          const juce::String& product)
@@ -87,4 +87,4 @@ bool enableService(const juce::String& product)
 		return result == 0 || result == 3;
 	}
 }
-}  // namespace DillonBastanUpdater
+}

@@ -225,7 +225,7 @@ void WINAPI serviceMain(DWORD, wchar_t**)
 	setServiceState(SERVICE_STOPPED);
 	::CloseHandle(stopEvent);
 }
-}  // namespace
+}
 
 bool processAlive(const ProcessIdentity& process)
 {
@@ -276,4 +276,4 @@ int runService()
 	                             {nullptr, nullptr}};
 	return ::StartServiceCtrlDispatcherW(table) ? 0 : (int)::GetLastError();
 }
-}  // namespace DillonBastanUpdater
+}

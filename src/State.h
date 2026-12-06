@@ -49,4 +49,4 @@ class StateStore
 	std::vector<HostStateData> m_hosts;
 	std::vector<ProductStateData> m_products;
 };
-}  // namespace DillonBastanUpdater
+}

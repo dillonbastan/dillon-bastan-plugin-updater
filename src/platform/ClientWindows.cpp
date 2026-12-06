@@ -77,4 +77,4 @@ bool enableService(const juce::String& product)
 	if (::StartServiceW(service, 0, nullptr)) return true;
 	return ::GetLastError() == ERROR_SERVICE_ALREADY_RUNNING;
 }
-}  // namespace DillonBastanUpdater
+}

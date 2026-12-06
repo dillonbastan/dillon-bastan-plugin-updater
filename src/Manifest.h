@@ -34,4 +34,4 @@ juce::Result verifyManifest(const juce::String& envelope, const Product& product
 	                        Manifest& result);
 juce::Result readJob(const juce::File& file, Job& result, bool verifyFile = true);
 juce::Result verifyInstaller(const juce::File& file, const Asset& asset);
-}  // namespace DillonBastanUpdater
+}

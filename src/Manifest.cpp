@@ -39,7 +39,7 @@ bool validHash(const juce::String& hash)
 {
 	return hash.length() == 64 && hash.containsOnly("0123456789abcdefABCDEF");
 }
-}  // namespace
+}
 
 juce::Result verifyManifest(const juce::String& envelope, const Product& product,
 	                        Manifest& result)
@@ -137,4 +137,4 @@ juce::Result verifyInstaller(const juce::File& file, const Asset& asset)
 		return juce::Result::fail("Installer verification failed.");
 	return juce::Result::ok();
 }
-}  // namespace DillonBastanUpdater
+}

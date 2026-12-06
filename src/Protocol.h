@@ -30,4 +30,4 @@ juce::MemoryBlock encode(const Request& request);
 juce::MemoryBlock encode(const Response& response);
 bool decode(const void* data, size_t size, Request& request);
 bool decode(const void* data, size_t size, Response& response);
-}  // namespace DillonBastanUpdater
+}

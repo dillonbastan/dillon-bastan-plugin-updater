@@ -183,4 +183,4 @@ juce::String StateStore::installedVersion(const juce::String& product) const
 		if (entry.product == product) return entry.installedVersion;
 	return {};
 }
-}  // namespace DillonBastanUpdater
+}

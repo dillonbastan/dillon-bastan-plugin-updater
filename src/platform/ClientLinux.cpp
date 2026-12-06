@@ -66,7 +66,7 @@ bool connectWithTimeout(int socket, const sockaddr_un& address)
 	socklen_t size = sizeof(error);
 	return ::getsockopt(socket, SOL_SOCKET, SO_ERROR, &error, &size) == 0 && error == 0;
 }
-}  // namespace
+}
 
 bool transact(const juce::MemoryBlock& request, juce::MemoryBlock& response,
               const juce::String& product)
@@ -116,4 +116,4 @@ bool enableService(const juce::String& product)
 	}
 	return juce::File(socketPath(false)).exists();
 }
-}  // namespace DillonBastanUpdater
+}

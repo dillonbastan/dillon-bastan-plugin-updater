@@ -41,7 +41,7 @@ bool isNewer(juce::String candidate, juce::String current)
 	}
 	return false;
 }
-}  // namespace
+}
 
 Service::Service() :
     Thread("Dillon Bastan Plugin Updater")
@@ -477,4 +477,4 @@ Service& service()
 	static Service instance;
 	return instance;
 }
-}  // namespace DillonBastanUpdater
+}

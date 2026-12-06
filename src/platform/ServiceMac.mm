@@ -83,4 +83,4 @@ int runService()
 	xpc_main(acceptConnection);
 	return 0;
 }
-}  // namespace DillonBastanUpdater
+}

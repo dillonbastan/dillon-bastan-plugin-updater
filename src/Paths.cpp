@@ -57,4 +57,4 @@ juce::String socketPath(bool user)
 	return {};
 #endif
 }
-}  // namespace DillonBastanUpdater
+}
