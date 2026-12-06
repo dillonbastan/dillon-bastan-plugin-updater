@@ -32,6 +32,7 @@ add_library(DillonBastanUpdaterCommon STATIC
 
 target_include_directories(DillonBastanUpdaterCommon PUBLIC include PRIVATE src)
 target_compile_features(DillonBastanUpdaterCommon PUBLIC cxx_std_17)
+set_target_properties(DillonBastanUpdaterCommon PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(DillonBastanUpdaterCommon PUBLIC
 	DillonBastanUpdaterCrypto
 	juce::juce_core
@@ -44,6 +45,7 @@ add_library(DillonBastanUpdaterClient STATIC
 
 target_include_directories(DillonBastanUpdaterClient PUBLIC include PRIVATE src)
 target_compile_features(DillonBastanUpdaterClient PUBLIC cxx_std_17)
+set_target_properties(DillonBastanUpdaterClient PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(DillonBastanUpdaterClient PUBLIC DillonBastanUpdaterCommon)
 
 if(APPLE)
