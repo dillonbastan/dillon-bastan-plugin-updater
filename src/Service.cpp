@@ -12,12 +12,22 @@ namespace
 {
 constexpr auto quietPeriodMs = 5000;
 constexpr auto storageLimit = 1024ll * 1024ll * 1024ll;
+constexpr auto versionCharacters =
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-+";
 
 juce::String extensionFor(const Asset& asset)
 {
 	if (asset.type == "pkg") return ".pkg";
 	if (asset.type == "nsis") return ".exe";
 	return ".tar.gz";
+}
+
+bool validInstallerVersion(const juce::String& version)
+{
+	const auto number = version.startsWithChar('v') ? version.substring(1) : version;
+	return number.isNotEmpty() && juce::CharacterFunctions::isDigit(number[0]) &&
+	       number.length() <= 64 &&
+	       number.containsOnly(versionCharacters);
 }
 
 bool isNewer(juce::String candidate, juce::String current)
@@ -49,28 +59,7 @@ Service::Service() :
 	serviceDataDirectory().createDirectory();
 	serviceStagingDirectory().createDirectory();
 	m_state.load();
-	for (const auto& stored : m_state.jobs())
-	{
-		auto* job = m_state.find(stored.product);
-		if (job == nullptr) continue;
-		const auto registered = serviceDataDirectory()
-		                            .getChildFile("products")
-		                            .getChildFile(stored.product + ".version")
-		                            .loadFileAsString()
-		                            .trim();
-		if (registered.isNotEmpty()) m_state.setInstalledVersion(stored.product, registered);
-		if (registered == stored.version || isNewer(registered, stored.version))
-		{
-			job->state = 5;
-			job->message.clear();
-			juce::File(stored.installer).deleteFile();
-		}
-		else if (stored.state == 4)
-		{
-			job->state = 3;
-			job->updated = juce::Time::currentTimeMillis();
-		}
-	}
+	cleanup();
 	removeDeadHosts();
 	m_state.save();
 	startThread();
@@ -317,33 +306,6 @@ void Service::installReadyJobs()
 				}
 				continue;
 			}
-			if (candidate.state == 4 && now - candidate.updated >= 5 * 60 * 1000)
-			{
-				if (auto* job = m_state.find(candidate.product))
-				{
-					const auto installed = serviceDataDirectory()
-					                           .getChildFile("products")
-					                           .getChildFile(candidate.product + ".version")
-					                           .loadFileAsString()
-					                           .trim();
-					if (installed == candidate.version)
-					{
-						job->state = 5;
-						job->message.clear();
-						m_state.setInstalledVersion(candidate.product, candidate.version);
-						juce::File(candidate.installer).deleteFile();
-					}
-					else
-					{
-						job->state = 6;
-						job->message =
-						    "The installer did not confirm completion. Please "
-						    "install the update manually.";
-					}
-					changed = true;
-				}
-				continue;
-			}
 			if (candidate.state != 3 || hasActiveHost(candidate.product) ||
 			    now - candidate.updated < quietPeriodMs)
 				continue;
@@ -441,35 +403,109 @@ bool Service::hasActiveHost(const juce::String& product) const
 	return false;
 }
 
+void Service::reconcileInstalledJobs()
+{
+	bool changed = false;
+	const auto now = juce::Time::currentTimeMillis();
+	for (const auto& stored : m_state.jobs())
+	{
+		const auto registered = serviceDataDirectory()
+		                            .getChildFile("products")
+		                            .getChildFile(stored.product + ".version")
+		                            .loadFileAsString()
+		                            .trim();
+		if (validInstallerVersion(registered) &&
+		    m_state.installedVersion(stored.product) != registered)
+		{
+			m_state.setInstalledVersion(stored.product, registered);
+			changed = true;
+		}
+		if (stored.state == 4 && now - stored.updated < 5ll * 60ll * 1000ll) continue;
+		if (validInstallerVersion(registered) && validInstallerVersion(stored.version) &&
+		    (registered == stored.version || isNewer(registered, stored.version)))
+		{
+			if (stored.state == 5) continue;
+			auto* job = m_state.find(stored.product);
+			job->state = 5;
+			job->message.clear();
+			job->updated = now;
+			changed = true;
+		}
+		else if (stored.state == 4)
+		{
+			auto* job = m_state.find(stored.product);
+			job->state = 6;
+			job->message =
+			    "The installer did not confirm completion. Please install "
+			    "the update manually.";
+			job->updated = now;
+			changed = true;
+		}
+	}
+	if (changed) m_state.save();
+}
+
 void Service::cleanup()
 {
+	reconcileInstalledJobs();
+	juce::Array<juce::File> registrations;
+	serviceDataDirectory()
+	    .getChildFile("products")
+	    .findChildFiles(registrations, juce::File::findFiles, false, "*.version");
+	auto obsolete = [&](juce::String name)
+	{
+		if (name.startsWith("extract-")) name = name.substring(8);
+		if (name.endsWith(".pkg") || name.endsWith(".exe"))
+			name = name.dropLastCharacters(4);
+		else if (name.endsWith(".tar.gz"))
+			name = name.dropLastCharacters(7);
+		else
+			return false;
+		for (const auto& registration : registrations)
+		{
+			const auto product = registration.getFileNameWithoutExtension();
+			if (findProduct(product) == nullptr || !name.startsWith(product + "-")) continue;
+			const auto version = name.substring(product.length() + 1);
+			const auto installed = registration.loadFileAsString().trim();
+			return validInstallerVersion(version) && validInstallerVersion(installed) &&
+			       (version == installed || isNewer(installed, version));
+		}
+		return false;
+	};
+
 	juce::Array<juce::File> files;
 	serviceStagingDirectory().findChildFiles(files, juce::File::findFilesAndDirectories, false);
 	std::sort(files.begin(), files.end(), [](const auto& a, const auto& b)
 	          { return a.getLastModificationTime() < b.getLastModificationTime(); });
 	juce::int64 total = 0;
 	for (const auto& file : files)
-		if (!file.isDirectory()) total += file.getSize();
+		if (!file.isDirectory() && !file.isSymbolicLink()) total += file.getSize();
+	const auto now = juce::Time::currentTimeMillis();
 	for (const auto& file : files)
 	{
-		if (total <= storageLimit) break;
-		bool active = file.getFileName().endsWith(".part") &&
-		              file.getLastModificationTime().toMilliseconds() >=
-		                  juce::Time::currentTimeMillis() - 60ll * 60ll * 1000ll;
+		if (file.isSymbolicLink()) continue;
+		const auto name = file.getFileName();
+		bool active = name.endsWith(".part") &&
+		              file.getLastModificationTime().toMilliseconds() >= now - 60ll * 60ll * 1000ll;
 		for (const auto& job : m_state.jobs())
-			if (juce::File(job.installer) == file && job.state >= 3 && job.state <= 4)
+			if (job.state >= 2 && job.state <= 4 &&
+			    (juce::File(job.installer) == file ||
+			     name == "extract-" + juce::File(job.installer).getFileName()))
 				active = true;
-		if (!active && !file.isDirectory())
+		if (active) continue;
+		if (file.isDirectory())
 		{
-			total -= file.getSize();
-			file.deleteFile();
+			if (name.startsWith("extract-") &&
+			    (obsolete(name) || file.getLastModificationTime().toMilliseconds() <
+			                           now - 24ll * 60ll * 60ll * 1000ll))
+				file.deleteRecursively();
+		}
+		else if (obsolete(name) || total > storageLimit)
+		{
+			const auto size = file.getSize();
+			if (file.deleteFile()) total -= size;
 		}
 	}
-	const auto stale = juce::Time::currentTimeMillis() - 24ll * 60ll * 60ll * 1000ll;
-	for (const auto& file : files)
-		if (file.isDirectory() && file.getFileName().startsWith("extract-") &&
-		    file.getLastModificationTime().toMilliseconds() < stale)
-			file.deleteRecursively();
 }
 
 Service& service()

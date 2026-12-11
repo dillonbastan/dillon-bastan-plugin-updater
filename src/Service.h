@@ -25,6 +25,7 @@ class Service final : private juce::Thread
 	void stageSubmittedJobs();
 	void installReadyJobs();
 	bool hasActiveHost(const juce::String& product) const;
+	void reconcileInstalledJobs();
 	void cleanup();
 
 	mutable juce::CriticalSection m_lock;
